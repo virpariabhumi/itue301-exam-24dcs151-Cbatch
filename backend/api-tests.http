@@ -1,0 +1,172 @@
+@baseUrl = http://localhost:5000/api/v1
+@customerToken = {{login.response.body.$.token}}
+@agentToken = {{agentLogin.response.body.$.token}}
+@ahmedabadHubId = {{getHubs.response.body.$.hubs[0]._id}}
+@suratHubId = {{getHubs.response.body.$.hubs[2]._id}}
+@parcelId = {{bookParcel.response.body.$.parcel._id}}
+@parcelId2 = {{bookParcel2.response.body.$.parcel._id}}
+
+### 1. Register customer (expect 201)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test Customer",
+  "email": "customer@test.com",
+  "password": "test123",
+  "phone": "9876543210"
+}
+
+### 2. Login customer (expect 200 with token)
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "customer@test.com",
+  "password": "test123"
+}
+
+### 3. Get hubs (expect 200)
+# @name getHubs
+GET {{baseUrl}}/hubs
+
+### 4. Book parcel (expect 201, charge 135)
+# @name bookParcel
+POST {{baseUrl}}/parcels
+Content-Type: application/json
+Authorization: Bearer {{customerToken}}
+
+{
+  "originHubId": "{{ahmedabadHubId}}",
+  "destinationCity": "Mumbai",
+  "weightKg": 2,
+  "serviceType": "express",
+  "charge": 1
+}
+
+### 5. Weight too high (expect 400)
+POST {{baseUrl}}/parcels
+Content-Type: application/json
+Authorization: Bearer {{customerToken}}
+
+{
+  "originHubId": "{{ahmedabadHubId}}",
+  "destinationCity": "Mumbai",
+  "weightKg": 50,
+  "serviceType": "standard"
+}
+
+### 6. Non-operational hub (expect 400)
+POST {{baseUrl}}/parcels
+Content-Type: application/json
+Authorization: Bearer {{customerToken}}
+
+{
+  "originHubId": "{{suratHubId}}",
+  "destinationCity": "Mumbai",
+  "weightKg": 2,
+  "serviceType": "standard"
+}
+
+### 7. Duplicate email (expect 409)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test Customer",
+  "email": "customer@test.com",
+  "password": "test123",
+  "phone": "9876543210"
+}
+
+### 8. My parcels (expect 200)
+GET {{baseUrl}}/parcels/my
+Authorization: Bearer {{customerToken}}
+
+### 9. My parcels without token (expect 401)
+GET {{baseUrl}}/parcels/my
+
+### 10. Cancel own parcel (expect 200)
+PATCH {{baseUrl}}/parcels/{{parcelId}}/cancel
+Authorization: Bearer {{customerToken}}
+
+### 10b. Cancel the same parcel again (expect 400)
+PATCH {{baseUrl}}/parcels/{{parcelId}}/cancel
+Authorization: Bearer {{customerToken}}
+
+### 11. Invalid parcel id (expect 400)
+PATCH {{baseUrl}}/parcels/abc/cancel
+Authorization: Bearer {{customerToken}}
+
+### 12. Book a second parcel for the agent tests (expect 201)
+# @name bookParcel2
+POST {{baseUrl}}/parcels
+Content-Type: application/json
+Authorization: Bearer {{customerToken}}
+
+{
+  "originHubId": "{{ahmedabadHubId}}",
+  "destinationCity": "Pune",
+  "weightKg": 1.5,
+  "serviceType": "standard"
+}
+
+### 13. Login agent (expect 200 with token)
+# @name agentLogin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "agent@swiftparcel.com",
+  "password": "agent123"
+}
+
+### 14. Agent moves parcel to in-transit (expect 200)
+PATCH {{baseUrl}}/parcels/{{parcelId2}}/status
+Content-Type: application/json
+Authorization: Bearer {{agentToken}}
+
+{
+  "status": "in-transit"
+}
+
+### 15. Agent skips a step (expect 400)
+PATCH {{baseUrl}}/parcels/{{parcelId2}}/status
+Content-Type: application/json
+Authorization: Bearer {{agentToken}}
+
+{
+  "status": "delivered"
+}
+
+### 16. Customer tries to update status (expect 403)
+PATCH {{baseUrl}}/parcels/{{parcelId2}}/status
+Content-Type: application/json
+Authorization: Bearer {{customerToken}}
+
+{
+  "status": "out-for-delivery"
+}
+
+### 17. Agent toggles hub (expect 200, isOperational false)
+PATCH {{baseUrl}}/hubs/{{ahmedabadHubId}}
+Authorization: Bearer {{agentToken}}
+
+### 17b. Agent toggles hub back (expect 200, isOperational true)
+PATCH {{baseUrl}}/hubs/{{ahmedabadHubId}}
+Authorization: Bearer {{agentToken}}
+
+### 18. Customer tries to toggle hub (expect 403)
+PATCH {{baseUrl}}/hubs/{{ahmedabadHubId}}
+Authorization: Bearer {{customerToken}}
+
+### 19. Unknown route (expect 404)̥̥
+GET {{baseUrl}}/abc̥
+
+### 20. Get hubs - check the X-Cache header (MISS first, then HIT)
+GET {{baseUrl}}/hubs
+
+### 21. Agent toggles Surat hub - clears the cache
+PATCH {{baseUrl}}/hubs/{{suratHubId}}
+Authorization: Bearer {{agentToken}}̥̥
